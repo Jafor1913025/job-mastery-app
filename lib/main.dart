@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'update_checker.dart'; // নতুন: আপডেট চেকার ফাইল ইমপোর্ট করা হলো
 
@@ -36,11 +37,41 @@ class _WebViewScreenState extends State<WebViewScreen> {
   bool _isLoading = true;
   final String _appUrl = 'https://jobmasterybd.netlify.app?source=app';
 
+  Future<void> _openExternalUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null) return;
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  bool _isExternalLink(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+
+    final host = uri.host.toLowerCase();
+    final scheme = uri.scheme.toLowerCase();
+
+    // নিজের ওয়েবসাইট হলে অ্যাপের ভেতরেই খুলবে
+    if (host == 'jobmasterybd.netlify.app' ||
+        host.endsWith('.jobmasterybd.netlify.app')) {
+      return false;
+    }
+
+    // http/https ছাড়া অন্য কোনো স্কিম (যেমন intent://, tg://, whatsapp://, fb-messenger://) হলে বাইরে যাবে
+    if (scheme != 'http' && scheme != 'https') {
+      return true;
+    }
+
+    // বাকি সব বাইরের ডোমেইন/লিংক বাইরে খুলবে
+    return host.isNotEmpty;
+  }
+
   @override
   void initState() {
     super.initState();
 
-    // নতুন: অ্যাপ ওপেন হওয়ার পর অটোমেটিক আপডেট চেক রান করবে
+    // নতুন: অ্যাপ ওপেন হওয়ার পর অটোমেটিক আপডেট চেক রান করবে
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateChecker.checkForUpdate(context);
     });
@@ -51,6 +82,13 @@ class _WebViewScreenState extends State<WebViewScreen> {
         ..setBackgroundColor(const Color(0x00000000))
         ..setNavigationDelegate(
           NavigationDelegate(
+            onNavigationRequest: (NavigationRequest request) {
+              if (_isExternalLink(request.url)) {
+                _openExternalUrl(request.url);
+                return NavigationDecision.prevent;
+              }
+              return NavigationDecision.navigate;
+            },
             onPageStarted: (String url) {
               setState(() {
                 _isLoading = true;
